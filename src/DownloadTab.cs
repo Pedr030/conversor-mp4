@@ -268,9 +268,31 @@ namespace ConversorMP4
             return false;
         }
 
+        bool updatingTool;
         void UpdateTool()
         {
-            try { Process.Start("cmd.exe", "/c winget upgrade --id yt-dlp.yt-dlp -e --accept-source-agreements & pause"); } catch { }
+            if (updatingTool) return;
+            ytdlp = MainForm.FindTool("yt-dlp");
+            if (ytdlp == null) { EnsureTool(); return; }
+            updatingTool = true; lnkUpdate.Text = "atualizando…"; LayoutAll();
+            string exe = ytdlp;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string msg;
+                try
+                {
+                    var psi = new ProcessStartInfo(exe, "-U") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+                    using (var p = Process.Start(psi))
+                    {
+                        string o = p.StandardOutput.ReadToEnd(), e = p.StandardError.ReadToEnd();
+                        if (!p.WaitForExit(120000)) { try { p.Kill(); } catch { } msg = "A atualização demorou demais. Tente de novo."; }
+                        else if (p.ExitCode == 0) msg = o.Contains("up to date") ? "O yt-dlp já está na versão mais recente." : "yt-dlp atualizado com sucesso.";
+                        else msg = "Não consegui atualizar o yt-dlp automaticamente.\n\n" + (e.Trim() != "" ? e.Trim() : o.Trim()) + "\n\nSe ele foi instalado pelo winget, rode no terminal: winget upgrade yt-dlp.yt-dlp";
+                    }
+                }
+                catch (Exception ex) { msg = "Não consegui atualizar o yt-dlp: " + ex.Message; }
+                Ui(delegate { updatingTool = false; lnkUpdate.Text = "atualizar yt-dlp"; LayoutAll(); MessageBox.Show(FindForm(), msg, "yt-dlp", MessageBoxButtons.OK, MessageBoxIcon.Information); });
+            });
         }
 
         void UpdateSummary()

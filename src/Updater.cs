@@ -1,4 +1,4 @@
-// Atualizacao dentro do app: consulta a ultima release no GitHub, baixa o .exe novo e troca o atual
+﻿// Atualizacao dentro do app: consulta a ultima release no GitHub, baixa o .exe novo e troca o atual
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -12,7 +12,7 @@ namespace ConversorMP4
 
     static class Updater
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.3.1";
         const string DefaultApi = "https://api.github.com/repos/Pedr030/conversor-mp4/releases/latest";
 
         static string Api
@@ -53,15 +53,15 @@ namespace ConversorMP4
                 using (var wc = Client()) json = wc.DownloadString(Api);
                 var tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
                 var url = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]*ConversorMP4\\.exe)\"");
-                if (!tag.Success || !url.Success) { error = "A última versão não tem o arquivo ConversorMP4.exe."; return null; }
+                if (!tag.Success || !url.Success) { error = "A Ãºltima versÃ£o nÃ£o tem o arquivo ConversorMP4.exe."; return null; }
                 return new UpdateInfo { Tag = tag.Groups[1].Value, Url = url.Groups[1].Value.Replace("\\/", "/"), Newer = IsNewer(tag.Groups[1].Value) };
             }
             catch (WebException ex)
             {
                 var r = ex.Response as HttpWebResponse;
-                if (r != null && r.StatusCode == HttpStatusCode.NotFound) error = "Não encontrei a versão no GitHub (o repositório pode estar privado).";
+                if (r != null && r.StatusCode == HttpStatusCode.NotFound) error = "NÃ£o encontrei a versÃ£o no GitHub (o repositÃ³rio pode estar privado).";
                 else if (r != null && (int)r.StatusCode == 403) error = "O GitHub limitou as consultas por agora. Tente de novo mais tarde.";
-                else error = "Sem conexão com a internet.";
+                else error = "Sem conexÃ£o com a internet.";
                 return null;
             }
             catch (Exception ex) { error = ex.Message; return null; }
@@ -86,7 +86,7 @@ namespace ConversorMP4
                 var fi = new FileInfo(tmp);
                 bool ok = fi.Length > 50 * 1024;
                 if (ok) using (var fs = File.OpenRead(tmp)) ok = fs.ReadByte() == 'M' && fs.ReadByte() == 'Z';
-                if (!ok) { error = "O arquivo baixado não parece um programa válido."; try { File.Delete(tmp); } catch { } return null; }
+                if (!ok) { error = "O arquivo baixado nÃ£o parece um programa vÃ¡lido."; try { File.Delete(tmp); } catch { } return null; }
                 return tmp;
             }
             catch (Exception ex) { error = "Falha no download: " + ex.Message; try { File.Delete(tmp); } catch { } return null; }
@@ -109,7 +109,7 @@ namespace ConversorMP4
             }
             catch (Exception ex)
             {
-                error = "Não consegui trocar o programa (" + ex.Message + "). Se ele está em uma pasta protegida, mova-o para outra pasta e tente de novo.";
+                error = "NÃ£o consegui trocar o programa (" + ex.Message + "). Se ele estÃ¡ em uma pasta protegida, mova-o para outra pasta e tente de novo.";
                 return false;
             }
         }
