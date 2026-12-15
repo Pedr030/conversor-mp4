@@ -16,8 +16,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Conversor MP4")]
 [assembly: System.Reflection.AssemblyProduct("Conversor MP4")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
 
 namespace ConversorMP4
 {
@@ -551,7 +551,7 @@ namespace ConversorMP4
         DropZone drop; CardPanel card; QueueView queue;
         Toggle tgLimit, tgGpu, tgRes; NumBox numMB; Label lblMB, lblOutTitle, lblOut, lblSummary;
         Segmented segQ, segG, segPar, tabs; FormatPicker fmtPick; Label lblQ, lblFmt, lblPar, lblStart, lblEnd; bool showBadge = true;
-        Toggle tgCut; FlatButton btnTl; InputBox tbStart, tbEnd; DownloadPage dlPage;
+        LinkLabel lnkVer; UpdateInfo upd; bool updBusy; Toggle tgCut; FlatButton btnTl; InputBox tbStart, tbEnd; DownloadPage dlPage;
         bool optCut; double optCutStart, optCutEnd; int optPar, optG;
         LinkLabel lnkOut, lnkOutReset;
         FlatButton btnGo, btnClear;
@@ -560,7 +560,7 @@ namespace ConversorMP4
         string ffmpeg, ffprobe;
         string gpuEncoder; string gpuLabel = "Detectando GPU…";
         string outDir = "";
-        volatile bool running, cancelAll, autoStart;
+        volatile bool running, cancelAll, autoStart, autoUpdate;
         readonly List<Process> procs = new List<Process>(); int activeWorkers;
         DateTime lastPaint = DateTime.MinValue;
 
@@ -626,6 +626,8 @@ namespace ConversorMP4
             tabs = new Segmented { Font = new Font("Segoe UI Semibold", 10f), Options = new[] { "Converter", "Baixar da internet" }, Backdrop = Theme.Bg };
             tabs.SelectedChanged += delegate { ShowTab(); };
             dlPage = new DownloadPage { Visible = false };
+            lnkVer = new LinkLabel { Text = "v" + Updater.Version + "  ·  verificar atualização", AutoSize = true, BackColor = Theme.Bg, ForeColor = Theme.Muted, LinkColor = Theme.Muted, ActiveLinkColor = Theme.Accent, VisitedLinkColor = Theme.Muted, LinkBehavior = LinkBehavior.HoverUnderline, Font = new Font("Segoe UI", 8.75f) };
+            lnkVer.LinkClicked += delegate { OnUpdateClick(); };
             queue = new QueueView { Items = items, Lock = lk };
             queue.ItemDoubleClicked += OpenItemFolder;
             queue.ItemClicked += QueueClick;
@@ -636,7 +638,7 @@ namespace ConversorMP4
             btnGo.Click += delegate { if (running) Cancel(); else StartWork(); };
             lblSummary = new Label { ForeColor = Theme.Muted, BackColor = Theme.Bg, TextAlign = ContentAlignment.MiddleCenter, AutoEllipsis = true };
 
-            Controls.AddRange(new Control[] { drop, card, queue, btnClear, btnGo, lblSummary, dlPage, tabs });
+            Controls.AddRange(new Control[] { drop, card, queue, btnClear, btnGo, lblSummary, dlPage, tabs, lnkVer });
 
             foreach (Control c in new Control[] { this, drop, queue, card })
             {
@@ -667,7 +669,61 @@ namespace ConversorMP4
             drop.Invalidate(); Invalidate();
         }
 
-void OpenTimeline()
+void PlaceVer() { lnkVer.Location = new Point(ClientSize.Width - Theme.S(28) - lnkVer.Width, Theme.S(98)); }
+
+        void SetUpdate(UpdateInfo u)
+        {
+            upd = u;
+            if (u.Newer) { lnkVer.Text = "v" + Updater.Version + "  ·  nova versão " + u.Tag + " disponível: atualizar"; lnkVer.LinkColor = Theme.Green; lnkVer.ForeColor = Theme.Green; }
+            else { lnkVer.Text = "v" + Updater.Version + "  ·  você está na versão mais recente"; }
+            PlaceVer();
+        }
+
+        void OnUpdateClick()
+        {
+            if (updBusy) return;
+            if (upd == null || !upd.Newer)
+            {
+                updBusy = true; lnkVer.Text = "verificando…"; PlaceVer();
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string er; var u = Updater.Check(out er);
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        updBusy = false;
+                        if (u == null) { lnkVer.Text = "v" + Updater.Version + "  ·  verificar atualização"; PlaceVer(); MessageBox.Show(this, er, "Atualização", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                        SetUpdate(u);
+                        if (!u.Newer) MessageBox.Show(this, "Você já está na versão mais recente (v" + Updater.Version + ").", "Atualização", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        else OnUpdateClick();
+                    });
+                });
+                return;
+            }
+            if (running || dlPage.IsBusy)
+            {
+                MessageBox.Show(this, "Há conversões ou downloads em andamento. Espere terminarem para atualizar.", "Atualização", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (!autoUpdate && MessageBox.Show(this, "Atualizar da versão " + Updater.Version + " para " + upd.Tag + "?\n\nO programa baixa a versão nova, troca o arquivo e abre de novo sozinho. Suas configurações são mantidas.", "Atualização", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            updBusy = true; var u2 = upd;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string er;
+                var file = Updater.Download(u2, delegate(int pc) { BeginInvoke((MethodInvoker)delegate { lnkVer.Text = "baixando atualização… " + pc + "%"; PlaceVer(); }); }, out er);
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (file == null || !Updater.Apply(file, out er))
+                    {
+                        updBusy = false; SetUpdate(u2);
+                        MessageBox.Show(this, er, "Atualização", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    SaveConfig(); Environment.Exit(0);
+                });
+            });
+        }
+
+        void OpenTimeline()
         {
             QueueItem it;
             lock (lk) it = items.FirstOrDefault(x => x.State == ItemState.Waiting) ?? items.FirstOrDefault();
@@ -731,6 +787,8 @@ void OpenTimeline()
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            Updater.Cleanup();
+            ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(2500); string er; var u = Updater.Check(out er); if (u != null) BeginInvoke((MethodInvoker)delegate { SetUpdate(u); }); });
             ffmpeg = FindTool("ffmpeg"); ffprobe = FindTool("ffprobe");
             if (ffmpeg == null || ffprobe == null)
             {
@@ -749,6 +807,7 @@ void OpenTimeline()
             autoStart = all.Contains("--iniciar") && args.Length > 0; // abre e ja converte (usado em testes e atalhos)
             foreach (var a in all)
             {
+                if (a == "--atualizar") { autoUpdate = true; var tu = new System.Windows.Forms.Timer { Interval = 6000 }; tu.Tick += delegate { tu.Stop(); OnUpdateClick(); }; tu.Start(); }
                 if (a == "--linhadotempo") { var tm = new System.Windows.Forms.Timer { Interval = 2500 }; tm.Tick += delegate { tm.Stop(); tgCut.Checked = true; OpenTimeline(); }; tm.Start(); }
                 if (a.StartsWith("--corte=")) { var cp = a.Substring(8).Split(','); tgCut.Checked = true; tbStart.Value = cp[0]; if (cp.Length > 1) tbEnd.Value = cp[1]; }
                 if (a.StartsWith("--baixar=")) { tabs.Selected = 1; dlPage.Enqueue(a.Substring(9)); }
@@ -762,6 +821,7 @@ void OpenTimeline()
         {
             if (drop == null || tabs == null || dlPage == null) return;
             int W = ClientSize.Width, H = ClientSize.Height, m = Theme.S(28);
+            lnkVer.Location = new Point(W - m - lnkVer.Width, Theme.S(98));
             tabs.Bounds = new Rectangle(m, Theme.S(80), Theme.S(340), Theme.S(38));
             int top = Theme.S(128);
             dlPage.Bounds = new Rectangle(0, top, W, Math.Max(10, H - top));

@@ -12,7 +12,7 @@ Escolha no menu **Converter para**:
 | **MKV**: aceita de tudo, ótimo para filmes | **M4A**: AAC, mais nítido que o MP3 no mesmo tamanho |
 | **MOV**: padrão da Apple | **OGG**: Vorbis, aberto e leve |
 | **WEBM**: para a web, arquivo menor (mais lento) | **FLAC**: sem perda de qualidade, comprimido |
-| | **WAV**: sem compressão |
+| **GIF**: animação sem som, ótima para memes | **WAV**: sem compressão |
 
 Qualquer arquivo de entrada vale para qualquer saída. Dá para extrair o áudio de um vídeo (MP4 → MP3), converter WAV em MP3, MOV em MP4 e assim por diante.
 
@@ -29,14 +29,15 @@ Qualquer arquivo de entrada vale para qualquer saída. Dá para extrair o áudio
 - **Cortar trecho:** converta só uma parte do vídeo ou áudio. Digite início e fim (1:30, 0:01:30 ou segundos) ou clique em **Linha do tempo…** para ver o quadro e arrastar as alças.
 - **GIF animado** (formato GIF): 3 qualidades, respeita o limite de MB e combina com o corte de trecho.
 - **Fila em paralelo:** converta 1, 2 ou 3 arquivos ao mesmo tempo.
-- **Aba "Baixar da internet":** cole o link (YouTube e outros sites) e baixe em MP4 (até 1080p) ou MP3. Usa o [yt-dlp](https://github.com/yt-dlp/yt-dlp), que precisa estar instalado (`winget install yt-dlp.yt-dlp`) ou ao lado do .exe. Baixe só o que você tem permissão para baixar.
+- **Aba "Baixar da internet":** cole o link e baixe em MP4 (até 1080p) ou MP3. Funciona com vídeos **públicos** do YouTube, Instagram, TikTok, X e outros sites suportados pelo [yt-dlp](https://github.com/yt-dlp/yt-dlp). Use o link de um post ou vídeo específico, não de um perfil. Vídeos privados ou que exigem login ainda não são suportados. Baixe só o que você tem permissão para baixar.
+- **Atualização dentro do app:** o canto direito do cabeçalho mostra a versão e avisa quando há uma nova na página de Releases. Um clique baixa, troca o programa e abre de novo, mantendo suas configurações.
 - **O original nunca é apagado nem sobrescrito.**
 - **As configurações ficam salvas** (formato, limite, qualidade, pasta de destino).
 
 ## Requisitos
 
 - Windows 10 ou 11 (usa o .NET Framework 4, que já vem no Windows).
-- [ffmpeg](https://ffmpeg.org/). Instale com:
+- [ffmpeg](https://ffmpeg.org/) (obrigatório). Instale com:
   ```powershell
   winget install Gyan.FFmpeg
   ```
@@ -44,9 +45,11 @@ Qualquer arquivo de entrada vale para qualquer saída. Dá para extrair o áudio
 
 > Para usar a GPU NVIDIA, o ffmpeg 9.x exige o driver 610 ou mais novo. Em placas da série GTX 10 (driver 58x), use o ffmpeg 8.0: `winget install Gyan.FFmpeg -v 8.0`.
 
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (só para a aba de download). Instale com `winget install yt-dlp.yt-dlp` ou coloque o `yt-dlp.exe` na mesma pasta do programa. Se faltar, o programa oferece instalar.
+
 ## Download
 
-Baixe o `ConversorMP4.exe` em **Releases**.
+Baixe o `ConversorMP4.exe` na página de [Releases](https://github.com/Pedr030/conversor-mp4/releases/latest) e coloque em qualquer pasta. Nas próximas versões, use a atualização dentro do próprio app (a v1.2.0 ainda não tem esse recurso, então baixe a v1.3.0 ou mais nova uma vez).
 
 ## Dica: converter direto
 
@@ -71,6 +74,7 @@ Gera o `ConversorMP4.exe` na raiz do projeto.
 - `src/ConversorMP4.cs`: janela principal e conversão (WinForms).
 - `src/DownloadTab.cs`: aba de download (yt-dlp).
 - `src/TrimDialog.cs`: janela da linha do tempo para cortar.
+- `src/Updater.cs`: atualização dentro do app (consulta a última release do GitHub).
 - `src/make-icon.ps1`: gera o ícone `app.ico`.
 - `build.ps1`: gera o ícone e compila.
 - `ConverterVideo.ps1` + `Converter para MP4.bat`: versão simples por script, sem janela (só MP4).
