@@ -1,16 +1,33 @@
-# Conversor MP4
+# Conversor de Vídeo e Áudio
 
-Programa para Windows que converte vídeos (MOV, MKV, AVI, WEBM, WMV…) para MP4. A janela é escura e você só arrasta os arquivos.
+Programa para Windows que converte vídeos e áudios para o formato que você escolher. A janela é escura e você só arrasta os arquivos.
+
+## Formatos de saída
+
+Escolha no menu **Converter para**:
+
+| Vídeo | Áudio |
+|---|---|
+| **MP4**: compatível com tudo (celular, TV, WhatsApp) | **MP3**: compatível com tudo |
+| **MKV**: aceita de tudo, ótimo para filmes | **M4A**: AAC, mais nítido que o MP3 no mesmo tamanho |
+| **MOV**: padrão da Apple | **OGG**: Vorbis, aberto e leve |
+| **WEBM**: para a web, arquivo menor (mais lento) | **FLAC**: sem perda de qualidade, comprimido |
+| | **WAV**: sem compressão |
+
+Qualquer arquivo de entrada vale para qualquer saída. Dá para extrair o áudio de um vídeo (MP4 → MP3), converter WAV em MP3, MOV em MP4 e assim por diante.
 
 ## Recursos
 
-- **Arrastar e soltar** vídeos ou pastas inteiras, ou clicar para escolher.
-- **Conversão sem perda quando possível.** Se o vídeo já é H.264, ele só muda de "envelope" (MOV → MP4) em segundos.
-- **Limite de tamanho em MB.** O programa calcula o bitrate ideal para caber no tamanho escolhido. Quando o limite é apertado, reduz a resolução (ex.: 1080p → 720p) para manter a imagem nítida. No fim, confere o tamanho e refaz com ajuste fino se passou.
-- **Aceleração por GPU.** Detecta NVIDIA (NVENC), Intel (Quick Sync) ou AMD (AMF) e usa a CPU automaticamente se a GPU falhar.
+- **Arrastar e soltar** arquivos ou pastas inteiras, ou clicar para escolher.
+- **Conversão sem perda quando possível.** Se o vídeo já tem o codec certo (ex.: MOV com H.264), ele só troca o "envelope" em segundos.
+- **Limite de tamanho em MB**, para vídeo e para os áudios com perda (MP3, M4A, OGG). O programa calcula o bitrate ideal para caber no tamanho escolhido.
+  - No vídeo, se o limite for apertado, reduz a resolução (ex.: 1080p → 720p) para manter a imagem nítida. No fim, confere o tamanho e refaz com ajuste fino se passou.
+  - No áudio, a qualidade escolhida (128 a 320 kbps) funciona como máximo: o programa só reduz se precisar para caber.
+  - Se o limite for impossível para a duração do arquivo, avisa qual é o mínimo em MB.
+- **Aceleração por GPU** para MP4, MKV e MOV. Detecta NVIDIA (NVENC), Intel (Quick Sync) ou AMD (AMF) e usa a CPU automaticamente se a GPU falhar.
 - **Vídeos HDR de iPhone** têm as cores convertidas corretamente para SDR.
 - **O original nunca é apagado nem sobrescrito.**
-- **As configurações ficam salvas** (limite, GPU, pasta de destino).
+- **As configurações ficam salvas** (formato, limite, qualidade, pasta de destino).
 
 ## Requisitos
 
@@ -27,6 +44,14 @@ Programa para Windows que converte vídeos (MOV, MKV, AVI, WEBM, WMV…) para MP
 
 Baixe o `ConversorMP4.exe` em **Releases**.
 
+## Dica: converter direto
+
+Arraste os arquivos sobre o `ConversorMP4.exe`, ou rode pelo terminal com `--iniciar` para abrir e já converter com as configurações salvas:
+
+```powershell
+.\ConversorMP4.exe "meu video.mov" --iniciar
+```
+
 ## Compilar
 
 Não precisa instalar nada. O compilador C# já vem com o Windows:
@@ -42,4 +67,4 @@ Gera o `ConversorMP4.exe` na raiz do projeto.
 - `src/ConversorMP4.cs`: o programa inteiro (WinForms).
 - `src/make-icon.ps1`: gera o ícone `app.ico`.
 - `build.ps1`: gera o ícone e compila.
-- `ConverterVideo.ps1` + `Converter para MP4.bat`: versão simples por script, sem janela.
+- `ConverterVideo.ps1` + `Converter para MP4.bat`: versão simples por script, sem janela (só MP4).

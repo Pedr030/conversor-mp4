@@ -165,6 +165,170 @@ namespace ConversorMP4
         }
     }
 
+    // Seletor com opcoes lado a lado (estilo "abas")
+    class Segmented : Control
+    {
+        public string[] Options = new string[0];
+        int _sel, hover = -1;
+        public event EventHandler SelectedChanged;
+        public int Selected
+        {
+            get { return _sel; }
+            set { if (_sel != value) { _sel = value; Invalidate(); if (SelectedChanged != null) SelectedChanged(this, EventArgs.Empty); } }
+        }
+        public Segmented()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+        }
+        int IndexAt(Point p)
+        {
+            if (Options.Length == 0) return -1;
+            int i = p.X * Options.Length / Math.Max(1, Width);
+            return i < 0 || i >= Options.Length ? -1 : i;
+        }
+        protected override void OnMouseMove(MouseEventArgs e) { int i = IndexAt(e.Location); if (i != hover) { hover = i; Invalidate(); } base.OnMouseMove(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = -1; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { if (Enabled) { int i = IndexAt(e.Location); if (i >= 0) Selected = i; } base.OnMouseDown(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Theme.Card);
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.S(9)))
+            {
+                using (var b = new SolidBrush(Theme.Bg)) g.FillPath(b, p);
+                using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
+            }
+            if (Options.Length == 0) return;
+            float sw = (Width - 1f) / Options.Length; int inset = Theme.S(3);
+            for (int i = 0; i < Options.Length; i++)
+            {
+                var r = new RectangleF(0.5f + i * sw, 0.5f, sw, Height - 1);
+                var seg = new RectangleF(r.X + inset, r.Y + inset, r.Width - 2 * inset, r.Height - 2 * inset);
+                bool sel = i == _sel;
+                if (sel)
+                {
+                    using (var p = Theme.Round(seg, Theme.S(7)))
+                    using (var b = new SolidBrush(Enabled ? Theme.Accent : Color.FromArgb(110, Theme.Accent))) g.FillPath(b, p);
+                }
+                else if (i == hover && Enabled)
+                {
+                    using (var p = Theme.Round(seg, Theme.S(7)))
+                    using (var b = new SolidBrush(Theme.CardHover)) g.FillPath(b, p);
+                }
+                Color tc = sel ? Color.White : (Enabled ? (i == hover ? Theme.Text : Theme.Muted) : Color.FromArgb(110, Theme.Muted));
+                TextRenderer.DrawText(g, Options[i], Font, Rectangle.Round(r), tc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            }
+        }
+    }
+
+    class Fmt
+    {
+        public string Key, Name, Ext, Desc;
+        public bool Video, Lossy;
+        public Fmt(string key, string name, string ext, bool video, bool lossy, string desc)
+        { Key = key; Name = name; Ext = ext; Video = video; Lossy = lossy; Desc = desc; }
+    }
+
+    static class Formats
+    {
+        public static readonly Fmt[] All = new Fmt[] {
+            new Fmt("mp4",  "MP4",  ".mp4",  true,  true,  "compatível com tudo (celular, TV, WhatsApp)"),
+            new Fmt("mkv",  "MKV",  ".mkv",  true,  true,  "aceita de tudo, ótimo para filmes"),
+            new Fmt("mov",  "MOV",  ".mov",  true,  true,  "padrão da Apple"),
+            new Fmt("webm", "WEBM", ".webm", true,  true,  "para a web, arquivo menor (mais lento)"),
+            new Fmt("mp3",  "MP3",  ".mp3",  false, true,  "compatível com tudo"),
+            new Fmt("m4a",  "M4A",  ".m4a",  false, true,  "AAC, mais nítido que o MP3 no mesmo tamanho"),
+            new Fmt("ogg",  "OGG",  ".ogg",  false, true,  "Vorbis, aberto e leve"),
+            new Fmt("flac", "FLAC", ".flac", false, false, "sem perda de qualidade, comprimido"),
+            new Fmt("wav",  "WAV",  ".wav",  false, false, "sem compressão (arquivo grande)")
+        };
+        public static Fmt Get(string key) { foreach (var f in All) if (f.Key == key) return f; return All[0]; }
+    }
+
+    // Caixa de escolha do formato: mostra o formato atual e abre um menu escuro com a lista
+    class FormatPicker : Control
+    {
+        Fmt _sel = Formats.All[0];
+        bool hover, open;
+        public event EventHandler SelectedChanged;
+        public Fmt Selected
+        {
+            get { return _sel; }
+            set { if (value != null && _sel != value) { _sel = value; Invalidate(); if (SelectedChanged != null) SelectedChanged(this, EventArgs.Empty); } }
+        }
+        public FormatPicker()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand; Text = "Formato"; SetStyle(ControlStyles.Selectable, true); TabStop = true;
+        }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+        protected override void OnClick(EventArgs e) { if (Enabled) ShowMenu(); base.OnClick(e); }
+        protected override bool IsInputKey(Keys k) { return k == Keys.Down || k == Keys.Up || base.IsInputKey(k); }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (Enabled && (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down || e.KeyCode == Keys.Up)) { ShowMenu(); e.Handled = true; }
+            base.OnKeyDown(e);
+        }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        void ShowMenu()
+        {
+            var menu = new ContextMenuStrip();
+            menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
+            menu.BackColor = Theme.Card; menu.ForeColor = Theme.Text;
+            menu.Font = new Font("Segoe UI", 9.5f);
+            bool first = true, lastVideo = true;
+            foreach (var f in Formats.All)
+            {
+                if (first || f.Video != lastVideo)
+                {
+                    if (!first) menu.Items.Add(new ToolStripSeparator());
+                    menu.Items.Add(new ToolStripLabel(f.Video ? "VÍDEO" : "ÁUDIO") { ForeColor = Theme.Muted, Font = new Font("Segoe UI Semibold", 8f) });
+                }
+                first = false; lastVideo = f.Video;
+                var fm = f;
+                var item = new ToolStripMenuItem(f.Name + "   —   " + f.Desc) { ForeColor = Theme.Text, Checked = f == _sel };
+                item.Click += delegate { Selected = fm; };
+                menu.Items.Add(item);
+            }
+            open = true; Invalidate();
+            menu.Closed += delegate { open = false; Invalidate(); };
+            menu.MinimumSize = new Size(Width, 0);
+            menu.Show(this, new Point(0, Height + 4));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Theme.Card);
+            using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.S(9)))
+            {
+                using (var b = new SolidBrush(hover || open ? Theme.CardHover : Theme.Bg)) g.FillPath(b, p);
+                using (var pen = new Pen(open || Focused ? Theme.Accent : Theme.Border)) g.DrawPath(pen, p);
+            }
+            using (var fb = new Font("Segoe UI Semibold", 9.5f))
+            {
+                var sz = TextRenderer.MeasureText(g, _sel.Name, fb, new Size(1000, 100), TextFormatFlags.NoPadding);
+                var chip = new RectangleF(Theme.S(8), (Height - Theme.S(24)) / 2f, sz.Width + Theme.S(18), Theme.S(24));
+                using (var p = Theme.Round(chip, Theme.S(6)))
+                using (var b = new SolidBrush(Enabled ? Theme.Accent : Color.FromArgb(110, Theme.Accent))) g.FillPath(b, p);
+                TextRenderer.DrawText(g, _sel.Name, fb, Rectangle.Round(chip), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                var tr = new Rectangle((int)chip.Right + Theme.S(12), 0, Math.Max(10, Width - (int)chip.Right - Theme.S(44)), Height);
+                TextRenderer.DrawText(g, (_sel.Video ? "Vídeo" : "Áudio") + "  ·  " + _sel.Desc, Font, tr, Enabled ? Theme.Muted : Color.FromArgb(110, Theme.Muted), TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
+            using (var pen = new Pen(Enabled ? Theme.Muted : Theme.Off, Theme.S(1.8f)))
+            {
+                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; pen.LineJoin = LineJoin.Round;
+                float cx = Width - Theme.S(20), cy = Height / 2f;
+                g.DrawLines(pen, new PointF[] { new PointF(cx - Theme.S(5), cy - Theme.S(2)), new PointF(cx, cy + Theme.S(3)), new PointF(cx + Theme.S(5), cy - Theme.S(2)) });
+            }
+        }
+    }
+
     class CardPanel : Panel
     {
         public CardPanel()
@@ -379,12 +543,13 @@ namespace ConversorMP4
     {
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
 
-        static readonly string[] VideoExt = { ".mov", ".mp4", ".m4v", ".mkv", ".avi", ".wmv", ".flv", ".webm", ".3gp", ".mts", ".m2ts", ".mpg", ".mpeg", ".ts", ".vob", ".ogv" };
+        static readonly string[] MediaExt = { ".mov", ".mp4", ".m4v", ".mkv", ".avi", ".wmv", ".flv", ".webm", ".3gp", ".mts", ".m2ts", ".mpg", ".mpeg", ".ts", ".vob", ".ogv", ".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".aiff", ".amr" };
 
         readonly List<QueueItem> items = new List<QueueItem>();
         readonly object lk = new object();
         DropZone drop; CardPanel card; QueueView queue;
         Toggle tgLimit, tgGpu, tgRes; NumBox numMB; Label lblMB, lblOutTitle, lblOut, lblSummary;
+        Segmented segQ; FormatPicker fmtPick; Label lblQ, lblFmt; bool showBadge = true;
         LinkLabel lnkOut, lnkOutReset;
         FlatButton btnGo, btnClear;
         ToolTip tips = new ToolTip();
@@ -392,12 +557,12 @@ namespace ConversorMP4
         string ffmpeg, ffprobe;
         string gpuEncoder; string gpuLabel = "Detectando GPU…";
         string outDir = "";
-        volatile bool running, cancelAll;
+        volatile bool running, cancelAll, autoStart;
         Process currentProc;
         DateTime lastPaint = DateTime.MinValue;
 
         // opcoes congeladas ao iniciar
-        bool optLimit, optGpu, optRes; decimal optMB;
+        bool optLimit, optGpu, optRes; decimal optMB; int optQ; Fmt optFmt = Formats.All[0];
 
         static string ConfigPath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ConversorMP4", "config.ini"); } }
 
@@ -408,8 +573,8 @@ namespace ConversorMP4
             Font = new Font("Segoe UI", 9.5f);
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(Theme.S(780), Theme.S(680));
-            MinimumSize = new Size(Theme.S(640), Theme.S(600));
+            ClientSize = new Size(Theme.S(780), Theme.S(720));
+            MinimumSize = new Size(Theme.S(640), Theme.S(640));
             DoubleBuffered = true;
             AllowDrop = true;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
@@ -428,7 +593,12 @@ namespace ConversorMP4
             lnkOut = MakeLink("alterar"); lnkOut.LinkClicked += delegate { PickOutDir(); };
             lnkOutReset = MakeLink("usar a pasta do original"); lnkOutReset.LinkClicked += delegate { outDir = ""; UpdateOut(); };
             tgLimit.CheckedChanged += delegate { numMB.Enabled = tgLimit.Checked; tgRes.Enabled = tgLimit.Checked; };
-            card.Controls.AddRange(new Control[] { tgLimit, numMB, lblMB, tgGpu, tgRes, lblOutTitle, lblOut, lnkOut, lnkOutReset });
+            fmtPick = new FormatPicker { Font = new Font("Segoe UI", 9.5f) };
+            lblFmt = new Label { Text = "Converter para:", ForeColor = Theme.Muted, BackColor = Theme.Card, AutoSize = true };
+            segQ = new Segmented { Font = new Font("Segoe UI", 9.25f), Options = new[] { "128 kbps", "192 kbps", "256 kbps", "320 kbps" }, Selected = 1 };
+            lblQ = new Label { Text = "Qualidade do áudio:", ForeColor = Theme.Muted, BackColor = Theme.Card, AutoSize = true };
+            tips.SetToolTip(segQ, "Com o limite de tamanho ligado, esta é a qualidade máxima: o programa só reduz se precisar para caber no limite.\n128 kbps = boa para voz  ·  192 kbps = boa para música  ·  320 kbps = máxima");
+            card.Controls.AddRange(new Control[] { lblFmt, fmtPick, tgLimit, numMB, lblMB, tgGpu, tgRes, lblQ, segQ, lblOutTitle, lblOut, lnkOut, lnkOutReset });
 
             tips.SetToolTip(tgLimit, "O programa calcula a melhor qualidade possível para o vídeo caber no tamanho escolhido.\nÚtil para WhatsApp (até 100 MB em vídeo), Discord (10 MB), e-mail (25 MB)…");
             tips.SetToolTip(tgRes, "Com pouco espaço, um vídeo 720p nítido fica melhor do que um 1080p cheio de blocos.\nO programa só reduz quando realmente compensa.");
@@ -454,8 +624,23 @@ namespace ConversorMP4
 
             LoadConfig();
             numMB.Enabled = tgLimit.Checked; tgRes.Enabled = tgLimit.Checked;
+            ApplyMode(); fmtPick.SelectedChanged += delegate { ApplyMode(); };
             UpdateOut(); UpdateSummary();
             DoLayout();
+        }
+
+        void ApplyMode()
+        {
+            var f = fmtPick.Selected;
+            showBadge = f.Video && f.Key != "webm";
+            tgRes.Visible = f.Video; tgGpu.Visible = showBadge;
+            lblQ.Visible = !f.Video; segQ.Visible = !f.Video && f.Lossy;
+            lblQ.Text = f.Lossy ? "Qualidade do áudio:" : "Sem perda de qualidade (o arquivo fica grande).";
+            tgLimit.Text = f.Lossy ? "Limitar tamanho do arquivo final" : "Limite de tamanho indisponível neste formato";
+            tgLimit.Enabled = f.Lossy; numMB.Enabled = f.Lossy && tgLimit.Checked; tgRes.Enabled = f.Lossy && tgLimit.Checked;
+            drop.Title = f.Video ? "Arraste seus vídeos aqui" : "Arraste vídeos ou áudios aqui";
+            drop.Sub = f.Video ? "ou clique para escolher  ·  MOV, MKV, AVI, WEBM, WMV, MP4…" : "ou clique para escolher  ·  extrai o áudio de vídeos ou converte WAV, M4A, FLAC…";
+            drop.Invalidate(); Invalidate();
         }
 
         LinkLabel MakeLink(string t)
@@ -486,7 +671,9 @@ namespace ConversorMP4
             }
             var t = new Thread(DetectGpu) { IsBackground = true }; t.Start();
             // arquivos passados na linha de comando (arrastar sobre o .exe)
-            var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
+            var all = Environment.GetCommandLineArgs().Skip(1).ToArray();
+            var args = all.Where(a => !a.StartsWith("--")).ToArray();
+            autoStart = all.Contains("--iniciar") && args.Length > 0; // abre e ja converte (usado em testes e atalhos)
             if (args.Length > 0) AddPaths(args);
         }
 
@@ -496,22 +683,26 @@ namespace ConversorMP4
         {
             if (drop == null) return;
             int W = ClientSize.Width, H = ClientSize.Height, m = Theme.S(28);
-            drop.Bounds = new Rectangle(m, Theme.S(92), W - 2 * m, Theme.S(128));
-            card.Bounds = new Rectangle(m, Theme.S(234), W - 2 * m, Theme.S(140));
+            drop.Bounds = new Rectangle(m, Theme.S(92), W - 2 * m, Theme.S(116));
+            card.Bounds = new Rectangle(m, Theme.S(222), W - 2 * m, Theme.S(186));
             int cw = card.Width, pad = Theme.S(18);
-            tgLimit.Bounds = new Rectangle(pad, Theme.S(14), Theme.S(290), Theme.S(30));
-            numMB.Bounds = new Rectangle(pad + Theme.S(296), Theme.S(15), Theme.S(80), Theme.S(28));
-            lblMB.Location = new Point(numMB.Right + Theme.S(6), Theme.S(14) + (Theme.S(30) - lblMB.Height) / 2);
-            tgRes.Bounds = new Rectangle(pad, Theme.S(52), Math.Min(Theme.S(340), cw / 2 - pad), Theme.S(30));
-            tgGpu.Bounds = new Rectangle(Math.Max(pad + Theme.S(350), cw / 2), Theme.S(52), cw - Math.Max(pad + Theme.S(350), cw / 2) - pad, Theme.S(30));
-            int y3 = Theme.S(100);
+            lblFmt.Location = new Point(pad, Theme.S(14) + (Theme.S(38) - lblFmt.Height) / 2);
+            fmtPick.Bounds = new Rectangle(lblFmt.Right + Theme.S(14), Theme.S(14), Math.Max(Theme.S(200), cw - lblFmt.Right - Theme.S(14) - pad), Theme.S(38));
+            tgLimit.Bounds = new Rectangle(pad, Theme.S(58), Theme.S(290), Theme.S(30));
+            numMB.Bounds = new Rectangle(pad + Theme.S(296), Theme.S(59), Theme.S(80), Theme.S(28));
+            lblMB.Location = new Point(numMB.Right + Theme.S(6), Theme.S(58) + (Theme.S(30) - lblMB.Height) / 2);
+            tgRes.Bounds = new Rectangle(pad, Theme.S(100), Math.Min(Theme.S(340), cw / 2 - pad), Theme.S(30));
+            tgGpu.Bounds = new Rectangle(Math.Max(pad + Theme.S(350), cw / 2), Theme.S(100), cw - Math.Max(pad + Theme.S(350), cw / 2) - pad, Theme.S(30));
+            lblQ.Location = new Point(pad, Theme.S(100) + (Theme.S(30) - lblQ.Height) / 2);
+            segQ.Bounds = new Rectangle(lblQ.Right + Theme.S(14), Theme.S(100), Theme.S(340), Theme.S(30));
+            int y3 = Theme.S(148);
             lblOutTitle.Location = new Point(pad, y3);
             int linksW = lnkOut.Width + (lnkOutReset.Visible ? lnkOutReset.Width + Theme.S(10) : 0);
             lblOut.Bounds = new Rectangle(lblOutTitle.Right + Theme.S(4), y3, Math.Max(Theme.S(60), cw - lblOutTitle.Right - Theme.S(4) - linksW - pad - Theme.S(10)), lblOutTitle.Height);
             lnkOut.Location = new Point(lblOut.Right + Theme.S(8), y3);
             lnkOutReset.Location = new Point(lnkOut.Right + Theme.S(10), y3);
 
-            int qy = Theme.S(390);
+            int qy = Theme.S(422);
             queue.Bounds = new Rectangle(m, qy, W - 2 * m, Math.Max(Theme.S(60), H - qy - Theme.S(78)));
             int by = H - Theme.S(60);
             btnClear.Bounds = new Rectangle(m, by, Theme.S(150), Theme.S(42));
@@ -533,11 +724,11 @@ namespace ConversorMP4
                 g.FillPolygon(b, new PointF[] { new PointF(cx - s * 0.8f, cy - s), new PointF(cx + s, cy), new PointF(cx - s * 0.8f, cy + s) });
             }
             using (var f = new Font("Segoe UI Semibold", 16f))
-                TextRenderer.DrawText(g, "Conversor de Vídeo", f, new Point(m + Theme.S(56), Theme.S(18)), Theme.Text);
+                TextRenderer.DrawText(g, "Conversor de Vídeo e Áudio", f, new Point(m + Theme.S(56), Theme.S(18)), Theme.Text);
             using (var f = new Font("Segoe UI", 9.5f))
-                TextRenderer.DrawText(g, "Converta para MP4, com controle de tamanho e qualidade", f, new Point(m + Theme.S(58), Theme.S(50)), Theme.Muted);
+                TextRenderer.DrawText(g, "Converta vídeos e áudios para vários formatos, com controle de tamanho", f, new Point(m + Theme.S(58), Theme.S(50)), Theme.Muted);
             // selo da GPU
-            using (var f = new Font("Segoe UI Semibold", 8.75f))
+            if (showBadge) using (var f = new Font("Segoe UI Semibold", 8.75f))
             {
                 string t = gpuLabel;
                 var sz = TextRenderer.MeasureText(t, f);
@@ -571,8 +762,8 @@ namespace ConversorMP4
         {
             using (var d = new OpenFileDialog())
             {
-                d.Multiselect = true; d.Title = "Escolha os vídeos";
-                d.Filter = "Vídeos|" + string.Join(";", VideoExt.Select(x => "*" + x)) + "|Todos os arquivos|*.*";
+                d.Multiselect = true; d.Title = "Escolha os arquivos";
+                d.Filter = "Vídeos e áudios|" + string.Join(";", MediaExt.Select(x => "*" + x)) + "|Todos os arquivos|*.*";
                 if (d.ShowDialog(this) == DialogResult.OK) AddPaths(d.FileNames);
             }
         }
@@ -602,7 +793,7 @@ namespace ConversorMP4
                 IEnumerable<string> files;
                 if (Directory.Exists(p))
                 {
-                    try { files = Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Where(f => VideoExt.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList(); }
+                    try { files = Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Where(f => MediaExt.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList(); }
                     catch { continue; }
                 }
                 else if (File.Exists(p)) files = new[] { p };
@@ -640,7 +831,7 @@ namespace ConversorMP4
             menu.BackColor = Theme.Card; menu.ForeColor = Theme.Text;
             if (it.OutPath != null && File.Exists(it.OutPath))
             {
-                menu.Items.Add("Abrir vídeo convertido", null, delegate { try { Process.Start(it.OutPath); } catch { } });
+                menu.Items.Add("Abrir arquivo convertido", null, delegate { try { Process.Start(it.OutPath); } catch { } });
                 menu.Items.Add("Mostrar na pasta", null, delegate { OpenItemFolder(it); });
             }
             menu.Items.Add("Mostrar original na pasta", null, delegate { try { Process.Start("explorer.exe", "/select,\"" + it.Path + "\""); } catch { } });
@@ -681,6 +872,8 @@ namespace ConversorMP4
         {
             if (ffmpeg == null) return;
             optLimit = tgLimit.Checked; optMB = numMB.Value; optGpu = tgGpu.Checked && gpuEncoder != null; optRes = tgRes.Checked;
+            optFmt = fmtPick.Selected; optQ = new[] { 128, 192, 256, 320 }[segQ.Selected];
+            optLimit = optLimit && optFmt.Lossy; optGpu = optGpu && optFmt.Video && optFmt.Key != "webm";
             if (outDir != "" && !Directory.Exists(outDir))
             {
                 MessageBox.Show(this, "A pasta de destino não existe mais:\n" + outDir, "Conversor MP4", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -695,7 +888,8 @@ namespace ConversorMP4
 
         void SetOptionsEnabled(bool on)
         {
-            tgLimit.Enabled = on; numMB.Enabled = on && tgLimit.Checked; tgRes.Enabled = on && tgLimit.Checked;
+            tgLimit.Enabled = on && fmtPick.Selected.Lossy; numMB.Enabled = on && fmtPick.Selected.Lossy && tgLimit.Checked; tgRes.Enabled = on && fmtPick.Selected.Lossy && tgLimit.Checked;
+            fmtPick.Enabled = on; segQ.Enabled = on;
             tgGpu.Enabled = on && gpuEncoder != null; lnkOut.Enabled = on; lnkOutReset.Enabled = on;
         }
 
@@ -741,33 +935,35 @@ namespace ConversorMP4
         {
             var sw = Stopwatch.StartNew();
             it.State = ItemState.Working; it.Progress = 0; it.OutPath = null;
-            SetStatus(it, "Analisando o vídeo…");
+            SetStatus(it, "Analisando o arquivo…");
             if (!File.Exists(it.Path)) { Fail(it, "Arquivo não encontrado"); return; }
             it.SrcSize = new FileInfo(it.Path).Length;
             var pr = ProbeFile(it.Path);
-            if (pr == null || !pr.HasVideo) { Fail(it, "Não foi possível ler este arquivo como vídeo"); return; }
-            if (pr.Duration <= 0) { Fail(it, "Não foi possível descobrir a duração do vídeo"); return; }
+            if (pr == null || (!pr.HasVideo && !pr.HasAudio)) { Fail(it, "Não foi possível ler este arquivo como vídeo ou áudio"); return; }
+            if (pr.Duration <= 0) { Fail(it, "Não foi possível descobrir a duração do arquivo"); return; }
+            if (!optFmt.Video) { ProcessAudio(it, pr, sw); return; }
+            if (!pr.HasVideo) { Fail(it, "Este arquivo não tem vídeo. Escolha um formato de áudio (MP3, M4A…) para converter só o áudio."); return; }
 
             long limitBytes = optLimit ? (long)(optMB * 1024 * 1024) : 0;
-            bool isMp4 = Path.GetExtension(it.Path).ToLowerInvariant() == ".mp4";
-            bool compatible = pr.VCodec == "h264" && (!pr.HasAudio || pr.ACodec == "aac");
+            bool isMp4 = Path.GetExtension(it.Path).ToLowerInvariant() == optFmt.Ext;
+            bool compatible = VideoCopyOk(pr) && (!pr.HasAudio || AudioCopyOk(pr));
             if (isMp4 && compatible && (!optLimit || it.SrcSize <= limitBytes))
             {
-                it.State = ItemState.Done; it.Status = optLimit ? "Já é MP4 e já cabe no limite, nada a fazer" : "Já é MP4 compatível, nada a fazer"; it.Progress = 1; return;
+                it.State = ItemState.Done; it.Status = optLimit ? "Já é " + optFmt.Name + " e já cabe no limite, nada a fazer" : "Já é " + optFmt.Name + " compatível, nada a fazer"; it.Progress = 1; return;
             }
 
             string dir = outDir != "" ? outDir : Path.GetDirectoryName(it.Path);
-            string outPath = UniquePath(dir, Path.GetFileNameWithoutExtension(it.Path));
+            string outPath = UniquePath(dir, Path.GetFileNameWithoutExtension(it.Path), optFmt.Ext);
             it.OutPath = outPath;
             string err;
 
             // 1) copia direta: instantaneo e sem perda
             //    (se so o audio for incompativel, copia o video e converte apenas o audio)
-            if (pr.VCodec == "h264" && !pr.IsHdr && (!optLimit || it.SrcSize <= limitBytes))
+            if (VideoCopyOk(pr) && !pr.IsHdr && (!optLimit || it.SrcSize <= limitBytes))
             {
                 SetStatus(it, "Convertendo (cópia rápida, sem perda)…");
-                string ca = compatible ? "-c copy" : "-c:v copy -c:a aac -b:a 192k";
-                int r = RunFfmpeg("-i " + Q(it.Path) + " -map 0:v:0 -map 0:a:0? " + ca + " -map_metadata 0 -movflags +faststart " + Q(outPath), pr.Duration, it, 0, 1, out err);
+                string ca = compatible ? "-c copy" : "-c:v copy " + AudioEnc(192);
+                int r = RunFfmpeg("-i " + Q(it.Path) + " -map 0:v:0 -map 0:a:0? " + ca + " -map_metadata 0 " + MovFlags + " " + Q(outPath), pr.Duration, it, 0, 1, out err);
                 if (r == 0 && !cancelAll && (!optLimit || new FileInfo(outPath).Length <= limitBytes))
                 { Finish(it, pr, sw, compatible ? "cópia sem perda" : "vídeo sem perda, áudio convertido", 0, false); return; }
                 TryDelete(outPath);
@@ -775,12 +971,12 @@ namespace ConversorMP4
                 // se falhar, cai para recodificacao
             }
 
-            string enc = optGpu ? gpuEncoder : "libx264";
+            string enc = optFmt.Key == "webm" ? "libvpx-vp9" : (optGpu ? gpuEncoder : "libx264");
             bool hdr = pr.IsHdr;
 
             if (!optLimit)
             {
-                string audio = pr.HasAudio ? (pr.ACodec == "aac" ? "-c:a copy" : "-c:a aac -b:a 192k") : "";
+                string audio = pr.HasAudio ? (AudioCopyOk(pr) ? "-c:a copy" : AudioEnc(192)) : "";
                 int r = EncodeWithFallback(it, pr, outPath, ref enc, ref hdr, 0, audio, 0, out err);
                 if (cancelAll) { TryDelete(outPath); Canceled(it); return; }
                 if (r != 0) { TryDelete(outPath); Fail(it, "Falhou: " + err); return; }
@@ -797,7 +993,7 @@ namespace ConversorMP4
                 Fail(it, string.Format("Limite pequeno demais para {0} de vídeo. Use pelo menos {1:0} MB.", FmtTime(pr.Duration), Math.Ceiling(needMB)));
                 return;
             }
-            string audioArgs = pr.HasAudio ? "-c:a aac -b:a " + audioK + "k -ac 2" : "";
+            string audioArgs = pr.HasAudio ? AudioEnc(audioK) + " -ac 2" : "";
 
             // reduz resolucao quando os bits por pixel ficariam baixos demais
             int shortSide = Math.Min(pr.W, pr.H), longSide = Math.Max(pr.W, pr.H);
@@ -838,6 +1034,81 @@ namespace ConversorMP4
             }
         }
 
+        string AudioEnc(int k)
+        {
+            return optFmt.Key == "webm" ? "-c:a libopus -b:a " + k + "k" : "-c:a aac -b:a " + k + "k";
+        }
+
+        string MovFlags { get { return optFmt.Key == "mp4" || optFmt.Key == "mov" ? "-movflags +faststart" : ""; } }
+
+        bool VideoCopyOk(Probe pr)
+        {
+            if (optFmt.Key == "webm") return pr.VCodec == "vp9" || pr.VCodec == "vp8" || pr.VCodec == "av1";
+            return pr.VCodec == "h264";
+        }
+
+        bool AudioCopyOk(Probe pr)
+        {
+            if (optFmt.Key == "webm") return pr.ACodec == "opus" || pr.ACodec == "vorbis";
+            return pr.ACodec == "aac";
+        }
+
+        string AudioFmtArgs(int kbps)
+        {
+            string ch = kbps < 64 ? " -ac 1" : " -ac 2";
+            switch (optFmt.Key)
+            {
+                case "mp3": return "-c:a libmp3lame -b:a " + kbps + "k" + (optLimit ? " -abr 1" : "") + " -ar 44100" + ch + " -id3v2_version 3";
+                case "m4a": return "-c:a aac -b:a " + kbps + "k" + ch + " -movflags +faststart";
+                case "ogg": return "-c:a libvorbis -b:a " + kbps + "k" + ch;
+                case "flac": return "-c:a flac -compression_level 8";
+                default: return "-c:a pcm_s16le";
+            }
+        }
+
+        void ProcessAudio(QueueItem it, Probe pr, Stopwatch sw)
+        {
+            if (!pr.HasAudio) { Fail(it, "Este arquivo não tem faixa de áudio"); return; }
+            long limitBytes = optLimit ? (long)(optMB * 1024 * 1024) : 0;
+            bool same = Path.GetExtension(it.Path).ToLowerInvariant() == optFmt.Ext;
+            if (same && (!optLimit || it.SrcSize <= limitBytes))
+            {
+                it.State = ItemState.Done; it.Progress = 1;
+                it.Status = optLimit ? "Já é " + optFmt.Name + " e já cabe no limite, nada a fazer" : "Já é " + optFmt.Name + ", nada a fazer";
+                return;
+            }
+            int kbps = optQ;
+            if (optLimit)
+            {
+                double fit = limitBytes * 8.0 * 0.97 / pr.Duration / 1000.0; // ~3% de margem
+                if (fit < 32)
+                {
+                    double needMB = 32 * 1000.0 * pr.Duration / 8 / 0.97 / 1024 / 1024;
+                    Fail(it, string.Format("Limite pequeno demais para {0} de áudio. Use pelo menos {1:0} MB.", FmtTime(pr.Duration), Math.Ceiling(needMB)));
+                    return;
+                }
+                kbps = (int)Math.Min(kbps, Math.Floor(fit));
+            }
+            string dir = outDir != "" ? outDir : Path.GetDirectoryName(it.Path);
+            string outPath = UniquePath(dir, Path.GetFileNameWithoutExtension(it.Path), optFmt.Ext);
+            it.OutPath = outPath;
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                string label = optFmt.Lossy ? optFmt.Name + " " + kbps + " kbps" : optFmt.Name + " sem perda";
+                SetStatus(it, "Convertendo para " + label + "…");
+                string err;
+                string a = "-i " + Q(it.Path) + " -map 0:a:0 -vn " + AudioFmtArgs(kbps) + " -map_metadata 0 " + Q(outPath);
+                int r = RunFfmpeg(a, pr.Duration, it, 0, 1, out err);
+                if (cancelAll) { TryDelete(outPath); Canceled(it); return; }
+                if (r != 0) { TryDelete(outPath); Fail(it, "Falhou: " + err); return; }
+                long got = new FileInfo(outPath).Length;
+                if (!optLimit || got <= limitBytes) { Finish(it, pr, sw, label, limitBytes, false); return; }
+                if (attempt == 3 || kbps <= 32) { Finish(it, pr, sw, "não coube no limite (ficou " + FmtSize(got) + ")", limitBytes, true); return; }
+                kbps = Math.Max(32, (int)(kbps * ((double)limitBytes / got) * 0.97));
+                it.Progress = 0;
+            }
+        }
+
         int EncodeWithFallback(QueueItem it, Probe pr, string outPath, ref string enc, ref bool hdr, long vbps, string audioArgs, int scaleShort, out string err)
         {
             while (true)
@@ -847,7 +1118,7 @@ namespace ConversorMP4
                 if (r == 0 || cancelAll) return r;
                 TryDelete(outPath);
                 if (hdr) { hdr = false; continue; }
-                if (enc != "libx264") { enc = "libx264"; continue; }
+                if (enc != "libx264" && enc != "libvpx-vp9") { enc = "libx264"; continue; }
                 return r;
             }
         }
@@ -858,8 +1129,8 @@ namespace ConversorMP4
             if (hdr) vf.Add("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv");
             if (scaleShort > 0) vf.Add(string.Format("scale='if(gte(iw,ih),-2,{0})':'if(gte(iw,ih),{0},-2)':flags=lanczos", scaleShort));
             string common = "-i " + Q(it.Path) + " -map 0:v:0 -map 0:a:0?" + (vf.Count > 0 ? " -vf " + Q(string.Join(",", vf)) : "");
-            string tail = " -map_metadata 0 -movflags +faststart " + Q(outPath);
-            if (enc == "libx264" && vbps > 0)
+            string tail = " -map_metadata 0 " + MovFlags + " " + Q(outPath);
+            if ((enc == "libx264" || enc == "libvpx-vp9") && vbps > 0)
             {
                 string log = Path.Combine(Path.GetTempPath(), "convmp4_" + Guid.NewGuid().ToString("N"));
                 try
@@ -892,6 +1163,9 @@ namespace ConversorMP4
                     return q ? "-c:v h264_amf -quality quality -rc cqp -qp_i 21 -qp_p 23 -qp_b 25 -pix_fmt yuv420p"
                              : "-c:v h264_amf -quality quality -rc vbr_peak -b:v " + b + " -maxrate " + mx + " -pix_fmt yuv420p";
                 default:
+                    if (enc == "libvpx-vp9")
+                        return q ? "-c:v libvpx-vp9 -crf 31 -b:v 0 -row-mt 1 -deadline good -cpu-used 2 -pix_fmt yuv420p"
+                                 : "-c:v libvpx-vp9 -b:v " + b + " -maxrate " + mx + " -row-mt 1 -deadline good -cpu-used 2 -pix_fmt yuv420p -pass " + pass + " -passlogfile " + Q(passlog);
                     return q ? "-c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p"
                              : "-c:v libx264 -preset medium -b:v " + b + " -maxrate " + mx + " -bufsize " + bf + " -pass " + pass + " -passlogfile " + Q(passlog) + " -pix_fmt yuv420p";
             }
@@ -1020,7 +1294,7 @@ namespace ConversorMP4
                 if (RunCapture(ffmpeg, test) != null) { gpuEncoder = c[0]; gpuLabel = "GPU " + c[1] + " pronta"; break; }
             }
             if (gpuEncoder == null) gpuLabel = "Sem GPU compatível · usando CPU";
-            Ui(delegate { tgGpu.Enabled = gpuEncoder != null && !running; if (gpuEncoder == null) tgGpu.Checked = false; else tgGpu.Text = "Acelerar com a GPU " + gpuLabel.Replace("GPU ", "").Replace(" pronta", ""); Invalidate(); UpdateSummary(); });
+            Ui(delegate { tgGpu.Enabled = gpuEncoder != null && !running; if (gpuEncoder == null) tgGpu.Checked = false; else tgGpu.Text = "Acelerar com a GPU " + gpuLabel.Replace("GPU ", "").Replace(" pronta", ""); Invalidate(); UpdateSummary(); if (autoStart && !running) { autoStart = false; StartWork(); } });
         }
 
         // ---------- utilitarios ----------
@@ -1028,11 +1302,11 @@ namespace ConversorMP4
         static string Q(string s) { return "\"" + s + "\""; }
         static void TryDelete(string f) { try { if (f != null && File.Exists(f)) File.Delete(f); } catch { } }
 
-        static string UniquePath(string dir, string baseName)
+        static string UniquePath(string dir, string baseName, string ext = ".mp4")
         {
-            string p = Path.Combine(dir, baseName + ".mp4");
+            string p = Path.Combine(dir, baseName + ext);
             int n = 1;
-            while (File.Exists(p)) { p = Path.Combine(dir, baseName + " (" + n + ").mp4"); n++; }
+            while (File.Exists(p)) { p = Path.Combine(dir, baseName + " (" + n + ")" + ext); n++; }
             return p;
         }
 
@@ -1093,6 +1367,8 @@ namespace ConversorMP4
                         case "gpu": tgGpu.Checked = v == "1"; break;
                         case "res": tgRes.Checked = v == "1"; break;
                         case "out": outDir = Directory.Exists(v) ? v : ""; break;
+                        case "fmt": fmtPick.Selected = Formats.Get(v); break;
+                        case "q": int qi; if (int.TryParse(v, out qi) && qi >= 0 && qi < 4) segQ.Selected = qi; break;
                     }
                 }
             }
@@ -1109,7 +1385,9 @@ namespace ConversorMP4
                     "mb=" + numMB.Value.ToString(CultureInfo.InvariantCulture),
                     "gpu=" + (tgGpu.Checked || gpuEncoder == null ? "1" : "0"),
                     "res=" + (tgRes.Checked ? "1" : "0"),
-                    "out=" + outDir });
+                    "out=" + outDir,
+                    "fmt=" + fmtPick.Selected.Key,
+                    "q=" + segQ.Selected });
             }
             catch { }
         }
@@ -1135,6 +1413,11 @@ namespace ConversorMP4
         public override Color MenuItemSelected { get { return Theme.CardHover; } }
         public override Color MenuItemBorder { get { return Theme.Border; } }
         public override Color MenuBorder { get { return Theme.Border; } }
+        public override Color SeparatorDark { get { return Theme.Border; } }
+        public override Color SeparatorLight { get { return Theme.Border; } }
+        public override Color CheckBackground { get { return Color.FromArgb(60, 79, 140, 255); } }
+        public override Color CheckSelectedBackground { get { return Color.FromArgb(80, 79, 140, 255); } }
+        public override Color CheckPressedBackground { get { return Color.FromArgb(80, 79, 140, 255); } }
         public override Color ToolStripDropDownBackground { get { return Theme.Card; } }
         public override Color ImageMarginGradientBegin { get { return Theme.Card; } }
         public override Color ImageMarginGradientMiddle { get { return Theme.Card; } }
