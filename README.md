@@ -26,6 +26,10 @@ Qualquer arquivo de entrada vale para qualquer saída. Dá para extrair o áudio
   - Se o limite for impossível para a duração do arquivo, avisa qual é o mínimo em MB.
 - **Aceleração por GPU** para MP4, MKV e MOV. Detecta NVIDIA (NVENC), Intel (Quick Sync) ou AMD (AMF) e usa a CPU automaticamente se a GPU falhar.
 - **Vídeos HDR de iPhone** têm as cores convertidas corretamente para SDR.
+- **Cortar trecho:** converta só uma parte do vídeo ou áudio. Digite início e fim (1:30, 0:01:30 ou segundos) ou clique em **Linha do tempo…** para ver o quadro e arrastar as alças.
+- **GIF animado** (formato GIF): 3 qualidades, respeita o limite de MB e combina com o corte de trecho.
+- **Fila em paralelo:** converta 1, 2 ou 3 arquivos ao mesmo tempo.
+- **Aba "Baixar da internet":** cole o link (YouTube e outros sites) e baixe em MP4 (até 1080p) ou MP3. Usa o [yt-dlp](https://github.com/yt-dlp/yt-dlp), que precisa estar instalado (`winget install yt-dlp.yt-dlp`) ou ao lado do .exe. Baixe só o que você tem permissão para baixar.
 - **O original nunca é apagado nem sobrescrito.**
 - **As configurações ficam salvas** (formato, limite, qualidade, pasta de destino).
 
@@ -64,7 +68,9 @@ Gera o `ConversorMP4.exe` na raiz do projeto.
 
 ## Estrutura
 
-- `src/ConversorMP4.cs`: o programa inteiro (WinForms).
+- `src/ConversorMP4.cs`: janela principal e conversão (WinForms).
+- `src/DownloadTab.cs`: aba de download (yt-dlp).
+- `src/TrimDialog.cs`: janela da linha do tempo para cortar.
 - `src/make-icon.ps1`: gera o ícone `app.ico`.
 - `build.ps1`: gera o ícone e compila.
 - `ConverterVideo.ps1` + `Converter para MP4.bat`: versão simples por script, sem janela (só MP4).
