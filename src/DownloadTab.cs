@@ -99,7 +99,7 @@ namespace ConversorMP4
             outDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
             card = new CardPanel();
-            urlBox = new InputBox { Font = new Font("Segoe UI", 10.5f), Cue = "Cole aqui o link do vídeo (YouTube e outros sites)" };
+            urlBox = new InputBox { Font = new Font("Segoe UI", 10.5f), Cue = "Cole aqui o link do vídeo (YouTube, Instagram, TikTok, X…)" };
             urlBox.Submitted += delegate { StartFromBox(); };
             btnPaste = new FlatButton { Text = "Colar", Font = new Font("Segoe UI", 9.5f) };
             btnPaste.Click += delegate
@@ -114,7 +114,7 @@ namespace ConversorMP4
             lblOut = new Label { ForeColor = Theme.Text, BackColor = Theme.Card, AutoEllipsis = true };
             lnkOut = MakeLink("alterar"); lnkOut.LinkClicked += delegate { PickDir(); };
             lnkUpdate = MakeLink("atualizar yt-dlp"); lnkUpdate.LinkClicked += delegate { UpdateTool(); };
-            lblNote = new Label { Text = "Use apenas com vídeos que você tem permissão para baixar.", ForeColor = Theme.Muted, BackColor = Theme.Card, AutoSize = true, Font = new Font("Segoe UI", 8.75f) };
+            lblNote = new Label { Text = "Funciona com YouTube, Instagram, TikTok, X e outros (vídeos públicos). Baixe só o que você tem permissão.", ForeColor = Theme.Muted, BackColor = Theme.Card, AutoSize = true, Font = new Font("Segoe UI", 8.75f) };
             card.Controls.AddRange(new Control[] { urlBox, btnPaste, lblKind, segKind, lblQ, segQ, lblOutTitle, lblOut, lnkOut, lnkUpdate, lblNote });
 
             tips.SetToolTip(segQ, "Vídeo: resolução máxima. Se o vídeo não tiver essa resolução, baixa a mais próxima.\nÁudio: qualidade do MP3.");
@@ -409,7 +409,7 @@ namespace ConversorMP4
         string BuildArgs(DlOpts o)
         {
             CheckJs();
-            var a = new List<string> { "--no-playlist", "--no-warnings", "--no-mtime", "--windows-filenames" };
+            var a = new List<string> { "--encoding", "utf-8", "--no-playlist", "--no-warnings", "--no-mtime", "--windows-filenames" };
             string ff = MainForm.FindTool("ffmpeg");
             if (ff != null) { a.Add("--ffmpeg-location"); a.Add(Q(Path.GetDirectoryName(ff))); }
             if (jsOk) { a.Add("--js-runtimes"); a.Add("node"); }
@@ -460,7 +460,7 @@ namespace ConversorMP4
         void Fail(QueueItem it, string msg) { it.State = ItemState.Error; it.Status = msg; it.OutPath = null; Repaint(true); }
         void Canceled(QueueItem it) { it.State = ItemState.Canceled; it.Status = "Cancelado"; it.Progress = 0; Repaint(true); }
 
-        static string Friendly(string stderr)
+        static string Friendly(string stderr, string url)
         {
             string last = "";
             foreach (var l in (stderr ?? "").Split('\n'))
@@ -470,6 +470,13 @@ namespace ConversorMP4
             }
             if (last == "") last = (stderr ?? "").Trim().Split('\n').Last().Trim();
             string low = last.ToLowerInvariant();
+            string site = Regex.IsMatch(url ?? "", @"instagram\.com", RegexOptions.IgnoreCase) ? "Instagram" : Regex.IsMatch(url ?? "", @"tiktok\.com", RegexOptions.IgnoreCase) ? "TikTok" : Regex.IsMatch(url ?? "", @"(x|twitter)\.com", RegexOptions.IgnoreCase) ? "X" : null;
+            if (low.Contains("login required") || low.Contains("log in") || low.Contains("logged-in") || low.Contains("cookies") || low.Contains("rate-limit") || low.Contains("sign in") || low.Contains("restricted video") || low.Contains("empty media response"))
+                return (site ?? "Este site") + " exige login para este vídeo (conta privada, restrito ou limite de acessos). Só vídeos públicos funcionam por enquanto.";
+            if (site == "Instagram" && (low.Contains("[instagram:user]") || low.Contains("unable to extract")))
+                return "Não consegui ler este link do Instagram. Use o link de um post ou reel específico (instagram.com/reel/… ou /p/…); perfis não funcionam, e posts que exigem login também não.";
+            if (low.Contains("no video could be found") || low.Contains("there is no video"))
+                return "Não há vídeo neste link (pode ser só foto ou texto)";
             if (low.Contains("video unavailable")) return "Vídeo indisponível (removido ou bloqueado na sua região)";
             if (low.Contains("private video")) return "Este vídeo é privado";
             if (low.Contains("confirm your age") || low.Contains("age-restricted")) return "Vídeo com restrição de idade (exige login)";
@@ -491,7 +498,7 @@ namespace ConversorMP4
             string so, se;
             int rc = RunTool(BuildArgs(o) + " --print " + Q("%(title)s|||%(duration)s|||%(requested_formats.1.format_id|)s") + " -- " + Q(it.Path), out so, out se);
             if (cancel) { Canceled(it); return; }
-            if (rc != 0) { Fail(it, Friendly(se)); return; }
+            if (rc != 0) { Fail(it, Friendly(se, it.Path)); return; }
             string title = "", second = "";
             foreach (var l in (so ?? "").Split('\n'))
             {
@@ -557,7 +564,7 @@ namespace ConversorMP4
                 foreach (var f in files) { TryDelete(f); TryDelete(f + ".part"); TryDelete(f + ".ytdl"); }
                 Canceled(it); return;
             }
-            if (exit != 0) { Fail(it, Friendly(sbErr.ToString())); return; }
+            if (exit != 0) { Fail(it, Friendly(sbErr.ToString(), it.Path)); return; }
 
             if (finalPath == null || !File.Exists(finalPath))
             {
